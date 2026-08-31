@@ -132,6 +132,11 @@ etc) and put them into the commit message
 .IP \(bu 2
 add your own Signed\-off\-by trailer (with \fB\-s\fP)
 .IP \(bu 2
+add Link: and Signed\-off\-by: trailers after a blank line following
+the original commit message, plus arbitrary extra trailers, in the
+style required by the Android common kernels (with \fB\-\-link\-sob\fP
+and \fB\-\-add\-trailer\fP)
+.IP \(bu 2
 reroll series from partial updates (e.g. someone submits a v2 of a
 single patch instead of rerolling the entire series)
 .IP \(bu 2
@@ -161,6 +166,12 @@ trailer indicating the origin of the patch, then save the resulting
 .B \fBb4 am \-sl \-P 1\-3 [msgid]\fP
 Same as the previous example, but pick only patches 1,2,3 from the
 entire series.
+.TP
+.B \fBb4 am \-\-link\-sob \-\-add\-trailer \(dqBug: 135791357\(dq [msgid]\fP
+Same as the first example, but place the Bug: tag, the Link:
+trailer, and your Signed\-off\-by trailer (in this order) after a
+blank line following the original commit message, as required by the
+Android common kernels.
 .TP
 .B \fBb4 am \-3 [msgid]\fP
 Download the series and prepare the local git tree for a 3\-way merge

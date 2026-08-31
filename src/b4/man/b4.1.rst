@@ -98,6 +98,10 @@ command. It will automatically perform the following operations:
 * collate all submitted code-review trailers (Reviewed-by, Acked-by,
   etc) and put them into the commit message
 * add your own Signed-off-by trailer (with ``-s``)
+* add Link: and Signed-off-by: trailers after a blank line following
+  the original commit message, plus arbitrary extra trailers, in the
+  style required by the Android common kernels (with ``--link-sob``
+  and ``--add-trailer``)
 * reroll series from partial updates (e.g. someone submits a v2 of a
   single patch instead of rerolling the entire series)
 * guess where in the tree history the patches belong, if the exact
@@ -122,6 +126,12 @@ For options and their descriptions, see ``b4 am --help``.
 ``b4 am -sl -P 1-3 [msgid]``
   Same as the previous example, but pick only patches 1,2,3 from the
   entire series.
+
+``b4 am --link-sob --add-trailer "Bug: 135791357" [msgid]``
+  Same as the first example, but place the Bug: tag, the Link:
+  trailer, and your Signed-off-by trailer (in this order) after a
+  blank line following the original commit message, as required by the
+  Android common kernels.
 
 ``b4 am -3 [msgid]``
   Download the series and prepare the local git tree for a 3-way merge

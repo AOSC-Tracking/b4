@@ -393,6 +393,78 @@ def test_followup_trailers(
         assert ifh.getvalue().decode() == fh.read()
 
 
+def _load_series(sampledir: str, mboxf: str) -> 'b4.LoreSeries':
+    lmbx = b4.LoreMailbox()
+    for msg in b4.get_msgs_from_mailbox_or_maildir(f'{sampledir}/{mboxf}.mbox'):
+        lmbx.add_message(msg)
+    lser = lmbx.get_series()
+    assert lser is not None
+    return lser
+
+
+def _payload(msg: email.message.EmailMessage) -> str:
+    payload = msg.get_payload()
+    assert isinstance(payload, str)
+    return payload
+
+
+AUTHOR_SOB = 'Signed-off-by: Konstantin Ryabitsev <konstantin@linuxfoundation.org>'
+OWN_SOB = 'Signed-off-by: Test Override <test-override@example.com>'
+PATCH1_LINK = 'Link: https://patch.msgid.link/20221025-test1-v1-1-e4f28f57990c@linuxfoundation.org'
+
+
+def test_own_trailers_separated_by_blank_line(sampledir: str) -> None:
+    """--link-sob + --add-trailer: own tags in a block after a blank line."""
+    lser = _load_series(sampledir, 'shazam-git1-just-series')
+    am_msgs = lser.get_am_ready(
+        linksob=True, addtrailers=['Bug: 135791357', 'Test: boot']
+    )
+    payload = _payload(am_msgs[0])
+    assert (
+        f'{AUTHOR_SOB}\n\nBug: 135791357\nTest: boot\n{PATCH1_LINK}\n{OWN_SOB}\n---'
+    ) in payload
+
+
+def test_own_trailers_linksob_alone(sampledir: str) -> None:
+    """--link-sob alone: Link: then Signed-off-by:, after a blank line."""
+    lser = _load_series(sampledir, 'shazam-git1-just-series')
+    am_msgs = lser.get_am_ready(linksob=True)
+    payload = _payload(am_msgs[0])
+    assert f'{AUTHOR_SOB}\n\n{PATCH1_LINK}\n{OWN_SOB}\n---' in payload
+    assert 'Bug:' not in payload
+
+
+def test_own_trailers_legacy_flags_unseparated(sampledir: str) -> None:
+    """Plain -l/-s keep folding trailers into the original block."""
+    lser = _load_series(sampledir, 'shazam-git1-just-series')
+    am_msgs = lser.get_am_ready(addlink=True, addmysob=True)
+    payload = _payload(am_msgs[0])
+    # No blank line between the original block and the added trailers
+    assert f'{AUTHOR_SOB}\n{PATCH1_LINK}\n{OWN_SOB}\n---' in payload
+
+
+def test_own_trailers_followups_stay_in_original_block(sampledir: str) -> None:
+    """Follow-up trailers from the thread are not "locally added" tags."""
+    lser = _load_series(sampledir, 'trailers-followup-single')
+    am_msgs = lser.get_am_ready(addtrailers=['Bug: 135791357'])
+    payload = _payload(am_msgs[0])
+    # Follow-up trailers keep folding into the original trailer block...
+    assert (
+        'Tested-by: Followup Reviewer2 <followup-reviewer2@example.com>\n'
+        '\n'
+        'Bug: 135791357\n'
+    ) in payload
+    # ... which is the only block separated by a blank line
+    assert payload.count('\n\nBug: 135791357\n') == 1
+
+
+@pytest.mark.parametrize('bad', ['bogus', 'Bug:', 'Bad Name: 1'])
+def test_own_trailers_invalid_rejected(sampledir: str, bad: str) -> None:
+    lser = _load_series(sampledir, 'shazam-git1-just-series')
+    with pytest.raises(SystemExit):
+        lser.get_am_ready(addtrailers=[bad])
+
+
 @pytest.mark.parametrize(
     'source,expect_cover,expect_subject',
     [

@@ -996,10 +996,35 @@ class LoreSeries:
         copyccs: bool = False,
         allowbadchars: bool = False,
         showchecks: bool = False,
+        linksob: bool = False,
+        addtrailers: Optional[List[str]] = None,
     ) -> List[EmailMessage]:
 
         usercfg = get_user_config()
         config = get_main_config()
+
+        if linksob:
+            # Combined Link: + Signed-off-by: mode
+            addlink = True
+            addmysob = True
+
+        own_trailers: Optional[List[LoreTrailer]] = None
+        if linksob or addtrailers:
+            # Any use of the new flags moves all locally added trailers into a
+            # separate block after a blank line (Android common kernel style).
+            own_trailers = []
+            for tstr in addtrailers or []:
+                tname, tsep, tval = tstr.partition(':')
+                tname = tname.strip()
+                tval = tval.strip()
+                if not tsep or not re.match(r'^[\w-]+$', tname) or not tval:
+                    logger.critical(
+                        'Invalid trailer "%s" (expecting "Name: Value")', tstr
+                    )
+                    import sys
+
+                    sys.exit(1)
+                own_trailers.append(LoreTrailer(name=tname, value=tval))
 
         if addmysob:
             if 'name' not in usercfg or 'email' not in usercfg:
@@ -1165,6 +1190,7 @@ class LoreSeries:
                     copyccs=copyccs,
                     addmysob=addmysob,
                     allowbadchars=allowbadchars,
+                    own_trailers=own_trailers,
                 )
                 if local_check_cmds:
                     lmsg.load_local_ci_status(local_check_cmds)
@@ -2928,6 +2954,7 @@ class LoreMessage:
         trailers: List[LoreTrailer],
         basement: str,
         signature: str,
+        own_trailers: Optional[List[LoreTrailer]] = None,
     ) -> str:
         body = ''
         if headers:
@@ -2938,14 +2965,23 @@ class LoreMessage:
 
         if len(message):
             body += message.rstrip('\r\n') + '\n'
-            if len(trailers):
+            if len(trailers) or own_trailers:
                 body += '\n'
 
         for ltr in trailers:
             body += ltr.as_string() + '\n'
 
+        if own_trailers:
+            # Locally added trailers go in a block of their own, separated
+            # from the original message by a blank line (Android common
+            # kernel style).
+            if len(trailers):
+                body += '\n'
+            for ltr in own_trailers:
+                body += ltr.as_string() + '\n'
+
         if len(basement):
-            if not len(trailers):
+            if not len(trailers) and not own_trailers:
                 body += '\n'
             if DIFFSTAT_RE.search(basement) or not (
                 basement.strip().startswith('diff --git')
@@ -3047,12 +3083,21 @@ class LoreMessage:
         addmysob: bool = False,
         fallback_order: str = '*',
         omit_trailers: Optional[List[str]] = None,
+        own_trailers: Optional[List[LoreTrailer]] = None,
     ) -> None:
 
         config = get_main_config()
 
         bheaders, message, btrailers, basement, signature = LoreMessage.get_body_parts(
             self.body
+        )
+
+        # When own_trailers is given, locally added trailers (extras, own_trailers,
+        # and our own signoff) go into a separate block after a blank line instead
+        # of being folded into the original trailer block.
+        separate_own = own_trailers is not None
+        ownblock: List[LoreTrailer] = (
+            list(own_trailers) if own_trailers is not None else []
         )
 
         sobtr = LoreTrailer()
@@ -3064,7 +3109,11 @@ class LoreMessage:
 
         new_trailers = self.followup_trailers
         if extras:
-            new_trailers += extras
+            if separate_own:
+                # Extra trailers (e.g. Link:) follow the --add-trailer entries
+                ownblock += extras
+            else:
+                new_trailers += extras
 
         if sobtr in new_trailers:
             # Our own signoff always moves to the bottom of all trailers
@@ -3178,9 +3227,19 @@ class LoreMessage:
 
         if addmysob or hasmysob:
             # Tack on our signoff at the bottom
-            fixtrailers.append(sobtr)
+            if separate_own:
+                ownblock.append(sobtr)
+            else:
+                fixtrailers.append(sobtr)
             if not hasmysob:
                 logger.info('    + %s', sobtr.as_string(omit_extinfo=True))
+
+        if separate_own:
+            for ltr in ownblock:
+                if ltr is sobtr:
+                    # Already logged (or already present) above
+                    continue
+                logger.info('    + %s', ltr.as_string(omit_extinfo=True))
 
         if omit_trailers and fixtrailers:
             for ltr in fixtrailers:
@@ -3192,10 +3251,15 @@ class LoreMessage:
         self.message = self.subject + '\n\n'
         if len(message):
             self.message += message.rstrip('\r\n') + '\n'
-            if len(fixtrailers):
+            if len(fixtrailers) or ownblock:
                 self.message += '\n'
         if len(fixtrailers):
             for ltr in fixtrailers:
+                self.message += ltr.as_string() + '\n'
+        if ownblock:
+            if len(fixtrailers):
+                self.message += '\n'
+            for ltr in ownblock:
                 self.message += ltr.as_string() + '\n'
         # Split the basement along '---', in case there is extra info in the
         # message of the commit (used by devs to keep extra info about the patch)
@@ -3208,7 +3272,7 @@ class LoreMessage:
             self.message += '---\n' + '---\n'.join(bparts)
 
         self.body = LoreMessage.rebuild_message(
-            bheaders, message, fixtrailers, basement, signature
+            bheaders, message, fixtrailers, basement, signature, own_trailers=ownblock
         )
 
     def get_am_subject(
@@ -3248,6 +3312,7 @@ class LoreMessage:
         extras: Optional[List['LoreTrailer']] = None,
         copyccs: bool = False,
         allowbadchars: bool = False,
+        own_trailers: Optional[List['LoreTrailer']] = None,
     ) -> EmailMessage:
         # Look through the body to make sure there aren't any suspicious unicode control flow chars
         # First, encode into ascii and compare for a quick utf8 presence test
@@ -3301,7 +3366,12 @@ class LoreMessage:
         i, m, p = get_mailinfo(ifh.getvalue(), scissors=True)
         self.body = m.decode() + p.decode()
         if add_trailers:
-            self.fix_trailers(copyccs=copyccs, addmysob=addmysob, extras=extras)
+            self.fix_trailers(
+                copyccs=copyccs,
+                addmysob=addmysob,
+                extras=extras,
+                own_trailers=own_trailers,
+            )
 
         am_msg = EmailMessage()
         hfrom = format_addrs([(str(i.get('Author', '')), str(i.get('Email')))])

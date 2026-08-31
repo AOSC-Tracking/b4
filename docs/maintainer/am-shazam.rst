@@ -146,6 +146,28 @@ The following flags are common to both commands:
   Adds a ``Message-ID:`` trailer with the Message-ID of the retrieved
   message. Cannot be used together with the ``-l`` switch.
 
+``--link-sob``
+  Adds a ``Link:`` trailer followed by your own ``Signed-off-by:``
+  trailer (in this specific order), like passing ``-l`` and ``-s``
+  together. Unlike ``-l``/``-s``, the trailers are placed after a blank
+  line following the original commit message, in the style required by
+  the Android common kernels. When this flag is used, any trailers
+  added via ``-s``, ``-l``, and ``--add-trailer`` are also placed after
+  that blank line.
+
+  .. versionadded:: v0.17
+
+``--add-trailer "Name: Value"``
+  Adds an arbitrary trailer to every patch; may be used multiple times.
+  The trailers are placed after a blank line following the original
+  commit message, in the order given, before any ``Link:`` and
+  ``Signed-off-by:`` trailers added by other flags. For example, to
+  match the Android common kernel patch requirements::
+
+      b4 am --link-sob --add-trailer "Bug: 135791357" <msgid>
+
+  .. versionadded:: v0.17
+
 ``-P CHERRYPICK, --cherry-pick CHERRYPICK``
   This allows you to select a subset of patches from a larger series.
   Here are a few examples.

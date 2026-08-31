@@ -191,6 +191,28 @@ def test_shazam_linear_conflict_stops_for_resolution(
     assert ecode == 0
 
 
+def test_shazam_link_sob_and_add_trailer(sampledir: str, gitdir: str) -> None:
+    """--link-sob/--add-trailer reach the commit bodies via b4 shazam."""
+    mfile = os.path.join(sampledir, 'shazam-git1-just-series.mbox')
+    with pytest.raises(SystemExit) as e:
+        b4.mbox.main(
+            _shazam_parse(mfile, '--link-sob', '--add-trailer', 'Bug: 135791357')
+        )
+    assert e.value.code == 0
+    ecode, body = b4.git_run_command(None, ['log', '--format=%b', '-1'])
+    assert ecode == 0
+    assert body == (
+        'Life imitatus artem.\n'
+        '\n'
+        'Signed-off-by: Konstantin Ryabitsev <konstantin@linuxfoundation.org>\n'
+        '\n'
+        'Bug: 135791357\n'
+        'Link: https://patch.msgid.link/20221025-test1-v1-4-e4f28f57990c@linuxfoundation.org\n'
+        'Signed-off-by: Test Override <test-override@example.com>\n'
+        '\n'
+    )
+
+
 def test_shazam_merge_stdin_at_eof(
     sampledir: str, gitdir: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

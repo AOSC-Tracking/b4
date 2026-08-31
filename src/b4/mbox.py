@@ -270,6 +270,8 @@ def make_am(msgs: List[EmailMessage], cmdargs: argparse.Namespace, msgid: str) -
         copyccs=cmdargs.copyccs,
         allowbadchars=cmdargs.allowbadchars,
         showchecks=cmdargs.check,
+        linksob=cmdargs.linksob,
+        addtrailers=cmdargs.addtrailers,
     )
     logger.info('---')
 

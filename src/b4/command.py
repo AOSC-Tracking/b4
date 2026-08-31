@@ -183,6 +183,29 @@ def cmd_am_common_opts(sp: argparse.ArgumentParser) -> None:
         default=False,
         help='Add a Message-ID: trailer to every patch',
     )
+    sp.add_argument(
+        '--link-sob',
+        dest='linksob',
+        action='store_true',
+        default=False,
+        help=(
+            'Add Link: and your own Signed-off-by: trailers together (in this order), '
+            'placed after a blank line following the original commit message, in the '
+            'style used by the Android common kernels'
+        ),
+    )
+    sp.add_argument(
+        '--add-trailer',
+        dest='addtrailers',
+        metavar='"Name: Value"',
+        action='append',
+        default=None,
+        help=(
+            'Add an arbitrary trailer to every patch (may be used multiple times); '
+            'locally added trailers are placed after a blank line following the '
+            'original commit message'
+        ),
+    )
 
 
 def cmd_mbox(cmdargs: argparse.Namespace) -> None:
