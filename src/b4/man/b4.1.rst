@@ -150,11 +150,18 @@ If you want to automatically invoke git-merge, you can use ``-M``
 instead of ``-H``. B4 automatically opens up the editor allowing you to
 edit the merge commit message.
 
-When using ``-H``, you can pass ``--resolve`` to interactively resolve
-any merge conflicts using a three-way merge.
+With ``-L``, b4 applies the series on top of its own base in a
+temporary worktree using a three-way merge, and then cherry-picks the
+result onto the current branch. This produces the same linear history
+as a clean plain apply (original per-commit messages, no merge commit),
+but also works when the patches no longer apply cleanly to the current
+branch.
 
-Note: the ``-M`` and ``-H`` options work best for series that have the
-``base-commit`` info matching an object in your local tree.
+When using ``-H``, ``-M``, or ``-L``, you can pass ``--resolve`` to
+interactively resolve any merge conflicts using a three-way merge.
+
+Note: the ``-M``, ``-H``, and ``-L`` options work best for series that
+have the ``base-commit`` info matching an object in your local tree.
 
 For options and their descriptions, see ``b4 shazam --help``.
 

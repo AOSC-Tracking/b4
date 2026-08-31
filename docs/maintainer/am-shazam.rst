@@ -309,8 +309,21 @@ the merge commit.
   Exactly the same as ``--make-fetch-head``, but will actually execute
   the suggested ``git merge`` command.
 
+``-L, --linear``
+  Applies the series on top of its own base in a temporary worktree
+  using three-way merge, just like ``--make-fetch-head``, but then
+  cherry-picks the result onto your current branch instead of stopping
+  at ``FETCH_HEAD``. The end result is the same linear history a
+  successful plain ``b4 shazam`` produces -- original per-commit
+  messages and no merge commit -- but it also works when the patches no
+  longer apply cleanly to your branch.
+
+  If the cherry-pick runs into a conflict, git leaves it in your tree
+  for you to resolve natively with ``git cherry-pick --continue`` (or to
+  abandon with ``git cherry-pick --abort``).
+
 ``--resolve``
-  Used with ``-H`` or ``-M``. When patches fail to apply cleanly,
+  Used with ``-H``, ``-M``, or ``-L``. When patches fail to apply cleanly,
   enables interactive conflict resolution instead of simply reporting
   the failure. See :ref:`shazam_conflict_resolution` below.
 
@@ -329,7 +342,9 @@ Three-way merge
 ``b4 shazam -H`` uses three-way merge (``git am -3``) when applying
 patches. Three-way merge uses the blob hashes recorded in the patch's
 ``index`` lines to reconstruct a common ancestor, which lets git
-resolve many conflicts that a plain text apply cannot.
+resolve many conflicts that a plain text apply cannot. The ``-L``
+switch described above builds on the same machinery, but lands the
+series as linear commits on your current branch.
 
 When the patches come from lore and the referenced blobs are not already
 in your repository, b4 automatically creates a temporary fake commit

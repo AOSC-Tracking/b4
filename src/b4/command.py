@@ -467,14 +467,26 @@ def setup_parser() -> argparse.ArgumentParser:
         default=False,
         help='Attempt to merge series as if it were a pull request (execs git-merge)',
     )
+    sh_g.add_argument(
+        '-L',
+        '--linear',
+        dest='linear',
+        action='store_true',
+        default=False,
+        help=(
+            'Apply series as linear commits on top of the current branch, using a three-way '
+            'merge if patches do not apply cleanly (cherry-picks the series from FETCH_HEAD, '
+            'no merge commit)'
+        ),
+    )
     sp_sh.add_argument(
         '--guess-lookback',
         dest='guessdays',
         type=int,
         default=21,
         help=(
-            '(use with -H or -M) When guessing base, go back this many days from the patch date '
-            '(default: 3 weeks)'
+            '(use with -H, -M, or -L) When guessing base, go back this many days from the '
+            'patch date (default: 3 weeks)'
         ),
     )
     sp_sh.add_argument(
@@ -482,14 +494,14 @@ def setup_parser() -> argparse.ArgumentParser:
         dest='mergebase',
         type=str,
         default=None,
-        help='(use with -H or -M) Force this base when merging',
+        help='(use with -H, -M, or -L) Force this base when applying',
     )
     sp_sh.add_argument(
         '--resolve',
         dest='shazam_resolve',
         action='store_true',
         default=False,
-        help='(use with -H or -M) Enable conflict resolution if patches fail to apply',
+        help='(use with -H, -M, or -L) Enable conflict resolution if patches fail to apply',
     )
     sp_sh.set_defaults(func=cmd_shazam)
 

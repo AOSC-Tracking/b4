@@ -1,3 +1,4 @@
+import argparse
 import io
 import os
 import sys
@@ -34,6 +35,14 @@ import b4.mbox
             ['-M'],
             ['log', '--format=%ae%n%ce%n%s%n%b---', 'HEAD^..'],
             'shazam-git1-just-series-merged',
+            {},
+        ),
+        # -L: linear history (no merge commit), same commits as a plain apply
+        (
+            'shazam-git1-just-series',
+            ['-L'],
+            ['log', '--format=%ae%n%ce%n%s%n%b---', 'HEAD~4..'],
+            'shazam-git1-just-series-defaults',
             {},
         ),
         # --add-link: Link: trailers are appended to each patch
@@ -86,6 +95,100 @@ def test_shazam(
     with open(cfile, 'r') as fh:
         cstr = fh.read()
     assert logstr == cstr
+
+
+def _shazam_parse(mfile: str, *extra: str) -> argparse.Namespace:
+    parser = b4.command.setup_parser()
+    return parser.parse_args(
+        [
+            '--no-stdin',
+            '--no-interactive',
+            '--offline-mode',
+            'shazam',
+            '-m',
+            mfile,
+            *extra,
+        ]
+    )
+
+
+def _commit_lipsum_edit(lineno: int, newline: str) -> None:
+    with open('lipsum.txt') as fh:
+        lines = fh.readlines()
+    lines[lineno - 1] = newline
+    with open('lipsum.txt', 'w') as fh:
+        fh.writelines(lines)
+    ecode, _ = b4.git_run_command(
+        None, ['commit', '-aqm', f'Local edit to lipsum line {lineno}']
+    )
+    assert ecode == 0
+
+
+def test_shazam_plain_fails_after_local_edit(sampledir: str, gitdir: str) -> None:
+    """Plain shazam cannot apply the series once a context line is edited.
+
+    Guards the -L three-way tests below: their fixture really is one where
+    applying directly fails.
+    """
+    # Rewrite a context line of the third patch (4th line of lipsum.txt)
+    _commit_lipsum_edit(
+        4, 'aliquet gravida, edited locally, tempor ultricies urna magna non\n'
+    )
+    mfile = os.path.join(sampledir, 'shazam-git1-just-series.mbox')
+    with pytest.raises(SystemExit) as e:
+        b4.mbox.main(_shazam_parse(mfile))
+    assert e.value.code != 0
+
+
+def test_shazam_linear_threeway(sampledir: str, gitdir: str) -> None:
+    """-L lands a series that no longer applies cleanly as linear commits."""
+    # Rewrite a context line of the third patch: plain "git am" fails, but
+    # the edit does not overlap the patched lines, so the three-way path
+    # (apply at the series base, then cherry-pick) merges both sides.
+    _commit_lipsum_edit(
+        4, 'aliquet gravida, edited locally, tempor ultricies urna magna non\n'
+    )
+    mfile = os.path.join(sampledir, 'shazam-git1-just-series.mbox')
+    with pytest.raises(SystemExit) as e:
+        b4.mbox.main(_shazam_parse(mfile, '-L'))
+    assert e.value.code == 0
+
+    # The series landed with the original per-commit messages
+    ecode, logstr = b4.git_run_command(
+        None, ['log', '--format=%ae%n%ce%n%s%n%b---', 'HEAD~4..']
+    )
+    assert ecode == 0
+    with open(os.path.join(sampledir, 'shazam-git1-just-series-defaults.verify')) as fh:
+        assert logstr == fh.read()
+
+    # ... and without a merge commit
+    ecode, merges = b4.git_run_command(None, ['rev-list', '--merges', 'HEAD~4..'])
+    assert ecode == 0
+    assert not merges.strip()
+
+    # The local edit survived the merge
+    with open('lipsum.txt') as fh:
+        assert fh.readlines()[3] == (
+            'aliquet gravida, edited locally, tempor ultricies urna magna non\n'
+        )
+
+
+def test_shazam_linear_conflict_stops_for_resolution(
+    sampledir: str, gitdir: str
+) -> None:
+    """-L leaves a genuine conflict in the standard cherry-pick state."""
+    # Rewrite a line the third patch also changes: both sides disagree
+    _commit_lipsum_edit(
+        7,
+        'primis in faucibus. Locally rewritten cursus sed metus interdum aliquet. Ut non\n',
+    )
+    mfile = os.path.join(sampledir, 'shazam-git1-just-series.mbox')
+    with pytest.raises(SystemExit) as e:
+        b4.mbox.main(_shazam_parse(mfile, '-L'))
+    assert e.value.code != 0
+    # The cherry-pick is parked for the user to finish with --continue
+    ecode, _ = b4.git_run_command(None, ['rev-parse', '--verify', 'CHERRY_PICK_HEAD'])
+    assert ecode == 0
 
 
 def test_shazam_merge_stdin_at_eof(

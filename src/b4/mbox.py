@@ -535,6 +535,8 @@ def make_am(msgs: List[EmailMessage], cmdargs: argparse.Namespace, msgid: str) -
             sys.exit(1)
 
         thanks_record_am(lser, cherrypick=cherrypick)
+        if cmdargs.linear:
+            _run_shazam_linear(topdir, base_commit)
         _run_shazam_merge(
             topdir,
             merge_template=merge_template,
@@ -980,6 +982,49 @@ def minimize_thread(msgs: List[EmailMessage]) -> List[EmailMessage]:
     return mmsgs
 
 
+def _run_shazam_linear(topdir: str, base_commit: str) -> None:
+    """Land the series sitting in FETCH_HEAD as linear commits on the current branch.
+
+    git_fetch_am_into_repo applied the series on top of its own base in a scratch
+    worktree (three-way, so it succeeds there even when the patches would not
+    apply to HEAD directly); cherry-picking base..FETCH_HEAD replays the result
+    onto the current branch. The end state matches a clean ``b4 shazam`` --
+    linear commits with the original messages and no merge commit. A
+    cherry-pick conflict is left in place for the user to finish natively with
+    ``git cherry-pick --continue``.
+    """
+    # Resolve the base to a concrete sha: get_base_commit may return 'HEAD',
+    # which must be pinned before the cherry-pick starts moving it.
+    ecode, out = b4.git_run_command(
+        topdir, ['rev-parse', f'{base_commit}^{{}}'], logstderr=True
+    )
+    if ecode > 0:
+        logger.critical('Unable to resolve base commit %s', base_commit)
+        logger.critical(out.strip())
+        sys.exit(ecode)
+    resolved_base = out.strip()
+
+    logger.info('Applying the series on top of the current branch')
+    ecode, out = b4.git_run_command(
+        topdir, ['cherry-pick', f'{resolved_base}..FETCH_HEAD'], logstderr=True
+    )
+    if ecode > 0:
+        logger.critical('Unable to cleanly apply the series:')
+        logger.critical(out.strip())
+        # Only an in-progress cherry-pick is left behind for the user to
+        # finish; other failures (e.g. a dirty worktree) leave no state.
+        cecode, _ = b4.git_run_command(
+            topdir, ['rev-parse', '--verify', 'CHERRY_PICK_HEAD'], logstderr=True
+        )
+        if cecode == 0:
+            logger.critical(
+                'Resolve the conflict, then run "git cherry-pick --continue"'
+                ' (or "git cherry-pick --abort" to give up on the series).'
+            )
+        sys.exit(ecode)
+    sys.exit(0)
+
+
 def _run_shazam_merge(
     topdir: str,
     *,
@@ -1059,7 +1104,7 @@ def main(cmdargs: argparse.Namespace) -> None:
         cmdargs.nopartialreroll = False
         cmdargs.outdir = '-'
         cmdargs.guessbranch = None
-        if cmdargs.merge:
+        if cmdargs.merge or cmdargs.linear:
             cmdargs.makefetchhead = True
         if cmdargs.makefetchhead:
             cmdargs.guessbase = True
